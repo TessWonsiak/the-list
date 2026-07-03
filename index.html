@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>The List</title>
+<style>
+  :root{
+    --paper:#F3F0E8; --card:#FDFCF8; --ink:#2B2620; --soft:#6B6257;
+    --berry:#8E2F48; --fern:#3E6B52; --gold:#D99A2B; --line:#DED8CB;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:'Seravek',Ubuntu,Calibri,system-ui,sans-serif;
+    font-size:17px; padding:18px 14px 90px; max-width:560px; margin:0 auto;
+  }
+  h1{
+    font-family:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    font-size:34px; color:var(--berry); text-align:center; margin-top:6px;
+  }
+  .sub{text-align:center; color:var(--soft); font-style:italic; font-size:14px;
+    font-family:'Iowan Old Style',Palatino,Georgia,serif; margin-bottom:6px}
+  .counts{text-align:center; font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:12px; color:var(--fern); margin-bottom:16px}
+  .cat{margin-bottom:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden}
+  .cat-head{
+    width:100%; text-align:left; background:none; border:none; cursor:pointer;
+    font:inherit; font-weight:800; font-size:16px; color:var(--ink);
+    padding:12px 16px; display:flex; justify-content:space-between; align-items:center;
+  }
+  .cat-head .n{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:var(--soft); font-weight:400}
+  .cat-head .caret{display:inline-block; font-size:12px; color:var(--soft); margin-left:7px; transition:transform .12s}
+  .cat.collapsed .caret{transform:rotate(-90deg)}
+  .cat.collapsed .items{display:none}
+  .items{padding:0 10px 10px}
+  .item{
+    display:flex; align-items:center; gap:11px; width:100%; text-align:left;
+    background:none; border:none; font:inherit; font-size:16px; color:var(--ink);
+    padding:9px 8px; cursor:pointer; border-radius:9px;
+  }
+  .item:active{background:var(--paper)}
+  .box{
+    flex:0 0 22px; height:22px; border:2px solid var(--line); border-radius:7px;
+    display:flex; align-items:center; justify-content:center; font-size:14px; color:#fff;
+  }
+  .item.done .box{background:var(--fern); border-color:var(--fern)}
+  .item.done .label{text-decoration:line-through; color:var(--soft)}
+  .item .del{
+    margin-left:auto; flex:0 0 auto; border:none; background:none; color:var(--line);
+    font-size:17px; cursor:pointer; padding:2px 7px;
+  }
+  .item .del:hover{color:var(--berry)}
+  .addbar{
+    position:fixed; bottom:0; left:0; right:0; background:var(--card);
+    border-top:1px solid var(--line); padding:10px 14px;
+    display:flex; gap:8px; max-width:560px; margin:0 auto;
+  }
+  @media(min-width:576px){.addbar{left:50%;transform:translateX(-50%);border:1px solid var(--line);border-radius:14px 14px 0 0}}
+  .addbar input, .addbar select{
+    font:inherit; font-size:15px; border:1.5px solid var(--line); border-radius:9px;
+    padding:9px 10px; background:var(--paper); color:var(--ink);
+  }
+  .addbar input{flex:1; min-width:0}
+  .addbar select{flex:0 0 32%}
+  .addbar button{
+    flex:0 0 auto; font:inherit; font-weight:800; background:var(--berry); color:#fff;
+    border:none; border-radius:9px; padding:9px 15px; cursor:pointer;
+  }
+  .toolrow{display:flex; gap:8px; justify-content:center; margin:4px 0 18px}
+  .toolrow button{
+    font:inherit; font-size:13px; font-weight:700; background:none; color:var(--fern);
+    border:1.5px solid var(--fern); border-radius:999px; padding:6px 14px; cursor:pointer;
+  }
+  .toolrow button:hover{background:var(--fern); color:#fff}
+  .foot{text-align:center; color:var(--soft); font-size:12px; margin-top:22px;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+</style>
+</head>
+<body>
+<h1>The List</h1>
+<div class="sub">one household, two toddlers, three dogs, zero forgotten milk</div>
+<div class="counts" id="counts"></div>
+<div class="toolrow">
+  <button id="clear-done">Clear ticked</button>
+  <button id="restock">Restock staples</button>
+</div>
+<div id="cats"></div>
+<div class="foot">Tip: ask Claude "here's our week, what should go on the grocery list" and paste its answer straight in. Also: this page remembers your ticks. Yes, really.</div>
+
+<div class="addbar">
+  <input id="new-item" type="text" placeholder="Add something..." aria-label="New item name" />
+  <select id="new-cat" aria-label="Category"></select>
+  <button id="add-btn">Add</button>
+</div>
+
+<script>
+(function(){
+  var CATS = ["Produce","Meat & Deli","Dairy & Eggs","Bakery","Pantry","Frozen","Toddler Staples","The Dogs' Stuff","Household"];
+  var STAPLES = {
+    "Produce":["Bananas","Apples","Carrots","Cucumber","Berries (the negotiation fruit)"],
+    "Meat & Deli":["Chicken thighs","Ground beef","Deli turkey"],
+    "Dairy & Eggs":["Milk","Butter","Eggs","Yogurt tubes","Cheese (block)","Cheese (the string kind, non-negotiable)"],
+    "Bakery":["Bread","Tortillas"],
+    "Pantry":["Pasta","Pasta sauce","Rice","Peanut butter","Cereal","Granola bars","Coffee (do not run out)"],
+    "Frozen":["Frozen peas","Frozen waffles","The emergency nuggets"],
+    "Toddler Staples":["Pouches","Crackers (the current approved brand)","Apple sauce","Whatever they ate last week and may reject this week"],
+    "The Dogs' Stuff":["Dog food (the big bag)","Dog treats","Poop bags (always)","The chew that buys you 40 minutes"],
+    "Household":["Paper towels","Dish soap","Laundry detergent","Wipes, so many wipes"]
+  };
+  var state = null;
+  var collapsed = {};
+
+  function freshState(){
+    var s = {};
+    CATS.forEach(function(c){
+      s[c] = (STAPLES[c]||[]).map(function(n){ return {name:n, done:false}; });
+    });
+    return s;
+  }
+  function load(){
+    try {
+      var raw = localStorage.getItem("the-list-v1");
+      if(raw){ state = JSON.parse(raw); CATS.forEach(function(c){ if(!state[c]) state[c]=[]; }); return; }
+    } catch(e){}
+    state = freshState();
+  }
+  function save(){
+    try { localStorage.setItem("the-list-v1", JSON.stringify(state)); } catch(e){}
+  }
+  function counts(){
+    var total=0, done=0;
+    CATS.forEach(function(c){ state[c].forEach(function(i){ total++; if(i.done) done++; }); });
+    document.getElementById("counts").textContent = done + " / " + total + " in the cart";
+  }
+  function render(){
+    var root = document.getElementById("cats");
+    root.innerHTML = "";
+    CATS.forEach(function(c){
+      if(state[c].length === 0) return;
+      var cat = document.createElement("div"); cat.className = "cat" + (collapsed[c] ? " collapsed" : "");
+      var head = document.createElement("button"); head.type = "button"; head.className = "cat-head";
+      head.setAttribute("aria-expanded", collapsed[c] ? "false" : "true");
+      head.innerHTML = "<span>"+c+" <span class='caret'>▾</span></span><span class='n'>"+state[c].filter(function(i){return !i.done}).length+" left</span>";
+      head.addEventListener("click", function(){ collapsed[c] = !collapsed[c]; render(); });
+      cat.appendChild(head);
+      var wrap = document.createElement("div"); wrap.className = "items";
+      state[c].forEach(function(item, idx){
+        var b = document.createElement("button");
+        b.className = "item" + (item.done ? " done" : "");
+        b.innerHTML = "<span class='box'>"+(item.done?"✓":"")+"</span><span class='label'></span>";
+        b.querySelector(".label").textContent = item.name;
+        var del = document.createElement("span");
+        del.className = "del"; del.textContent = "✕"; del.setAttribute("role","button");
+        del.setAttribute("aria-label","Remove "+item.name);
+        del.addEventListener("click", function(ev){
+          ev.stopPropagation();
+          state[c].splice(idx,1); save(); render();
+        });
+        b.appendChild(del);
+        b.addEventListener("click", function(){
+          item.done = !item.done; save(); render();
+        });
+        wrap.appendChild(b);
+      });
+      cat.appendChild(wrap);
+      root.appendChild(cat);
+    });
+    counts();
+  }
+
+  // add bar
+  var sel = document.getElementById("new-cat");
+  CATS.forEach(function(c){
+    var o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o);
+  });
+  function addItem(){
+    var inp = document.getElementById("new-item");
+    var name = inp.value.trim();
+    if(!name) return;
+    state[sel.value].push({name:name, done:false});
+    collapsed[sel.value] = false;
+    inp.value = ""; save(); render(); inp.focus();
+  }
+  document.getElementById("add-btn").addEventListener("click", addItem);
+  document.getElementById("new-item").addEventListener("keydown", function(e){ if(e.key==="Enter") addItem(); });
+
+  document.getElementById("clear-done").addEventListener("click", function(){
+    CATS.forEach(function(c){ state[c] = state[c].filter(function(i){ return !i.done; }); });
+    save(); render();
+  });
+  document.getElementById("restock").addEventListener("click", function(){
+    CATS.forEach(function(c){
+      (STAPLES[c]||[]).forEach(function(n){
+        if(!state[c].some(function(i){ return i.name === n; })) state[c].push({name:n, done:false});
+      });
+    });
+    save(); render();
+  });
+
+  load(); render();
+})();
+</script>
+</body>
+</html>
